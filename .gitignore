@@ -1,4 +1,6 @@
 .env
 /data/docile
 /data/sample-dataset
-/src/invoice-iq/debug_tryout
+src/invoice_iq/debug_tryout.py
+/outputs/cache/
+__pycache__

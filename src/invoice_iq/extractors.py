@@ -6,6 +6,10 @@ from abc import ABC, abstractmethod
 from docile.dataset import Document
 
 from schema import DocumentResult, ExtractedField
+from ocr_llm import extract_with_llm
+from localize import localize
+
+from tqdm import tqdm
 
 class Extractor(ABC):
     """Base class. Subclasses implement _extract(); extract() adds timing and error handling."""
@@ -30,6 +34,10 @@ class Extractor(ABC):
         result.latency_s = time.perf_counter() - start
         return result
 
+    def extract_all(self, dataset) -> list[DocumentResult]:
+        """Run extract() on every document, with a progress bar."""
+        return [self.extract(doc) for doc in tqdm(dataset, desc=f"{self.name}")]
+
 
 class OracleExtractor(Extractor):
     """Cheating extractor for debug and testing the pipeline"""
@@ -53,9 +61,27 @@ class OracleExtractor(Extractor):
                               model=self.model, fields=extracted_fields)
 
 
+
+class OcrLlmExtractor(Extractor):
+    """Reads the OCR text with an LLM (Gemini). Returns values without boxes for now."""
+
+    name = "ocr_llm"
+
+    def _extract(self, doc: Document) -> DocumentResult:
+        if self.model is None:
+            raise ValueError("ocr_llm needs a model name, e.g. get_extractor('ocr_llm', model='...')")
+        extracted_fields = extract_with_llm(doc, self.model)
+        result = DocumentResult(docid=doc.docid, extractor=self.name, model=self.model,
+                        fields=extracted_fields, cost_usd=0.0)
+        return localize(result, doc)
+
+
+
+
 # Registry: name -> class. Add "ocr_llm" and "vlm" here later.
 EXTRACTORS = {
     OracleExtractor.name: OracleExtractor,
+     OcrLlmExtractor.name: OcrLlmExtractor,
 }
 
 

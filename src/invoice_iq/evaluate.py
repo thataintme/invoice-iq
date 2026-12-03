@@ -1,6 +1,8 @@
-from docile.dataset import Dataset, BBox, Field
+from docile.dataset import BBox, Field
 from extractors import get_extractor
 import docile.evaluation
+import re
+from collections import Counter
 
 def to_docile_fields(result):
     """Convert the DocumentResult output of an extractor into DocILE's own "Field" objects (docile.dataset.Field)"""
@@ -23,17 +25,3 @@ def evaluate(dataset, results):
     eval_result = docile.evaluation.evaluate_dataset(dataset, docid_to_kile_predictions=kile_predictions, docid_to_lir_predictions={})
     return eval_result
 
-
-
-
-# # Debug
-# # Run the extractor over a sample
-# ds = Dataset("dev", "data/sample-dataset")
-# result = get_extractor("oracle").extract(ds[0])
-# dfields_list = to_docile_fields(result)
-# print(f"Total extracted fields: {len(result.fields)} \t Total after conversion: {len(dfields_list)}")
-# print(f"Missed: {len(result.fields) - len(dfields_list)} fields")
-
-# eval_result = evaluate(ds, [result])
-# print(f"Evaluation done (KILE)")
-# print(eval_result.get_metrics("kile"))
