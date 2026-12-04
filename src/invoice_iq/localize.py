@@ -37,37 +37,54 @@ def _union(boxes: list[BBox]) -> BBox:
                 max(b.right for b in boxes), max(b.bottom for b in boxes))
 
 
-def find_span(words, target: str, used: set) -> tuple[int, int] | None:
-    """First run of consecutive words (same page, not used yet) whose joined text == target."""
+def find_spans(words, target: str) -> list[tuple[int, int, bool]]:
+    """Every run of consecutive words (same page) whose joined text == target.
+
+    Returns (start, end, exact) for each match. exact is False when we only matched after
+    ignoring trailing punctuation (e.g. "immediately." vs "immediately").
+    """
+    strip = ".,:;"
+    matches = []
     for start in range(len(words)):
         joined = ""
         for end in range(start, len(words)):
             if words[end][0] != words[start][0]:      # a value never crosses pages
                 break
             joined += _norm(words[end][1].text or "")
-            if not target.startswith(joined.rstrip(".,:;")):   # can't match any more: stop early
+            if not target.startswith(joined.rstrip(strip)):   # can't match any more: stop early
                 break
-            if joined.rstrip(".,:;") == target.rstrip(".,:;"):  # ignore trailing punctuation
-                span = (start, end)
-                if span not in used:
-                    return span
+            if joined == target:
+                matches.append((start, end, True))
                 break
-    return None
+            if joined.rstrip(strip) == target.rstrip(strip):
+                matches.append((start, end, False))
+                break
+    return matches
+
+
+def match_score(exact: bool, n_copies: int) -> float:
+    """Confidence proxy: how sure are we that this box is the right one?"""
+    if not exact:
+        return 0.5        # matched only after dropping punctuation
+    if n_copies > 1:
+        return 0.6        # same text printed several times: may be the wrong copy
+    return 1.0            # exact and unique
 
 
 def localize(result: DocumentResult, doc: Document) -> DocumentResult:
-    """Fill page + bbox (+ score) for extracted fields that have no box yet."""
+    """Fill page + bbox + score for extracted fields that have no box yet."""
     words = ordered_words(doc)
-    used = set()  # spans already given to a field of the same type, so repeats get the next one
+    used = set()  # (fieldtype, span) already given out, so repeats get the next copy
     for ef in result.fields:
         if ef.bbox is not None:
             continue
-        span = find_span(words, _norm(ef.text), {s for ft, s in used if ft == ef.fieldtype})
-        if span is None:
+        matches = find_spans(words, _norm(ef.text))
+        free = [m for m in matches if (ef.fieldtype, m[:2]) not in used]
+        if not free:
             continue                                  # not found: stays box-less (scored as a miss)
-        start, end = span
+        start, end, exact = free[0]
         ef.page = words[start][0]
         ef.bbox = _union([w.bbox for _, w in words[start:end + 1]]).to_tuple()
-        ef.score = 1.0
-        used.add((ef.fieldtype, span))
+        ef.score = match_score(exact, len(matches))
+        used.add((ef.fieldtype, (start, end)))
     return result

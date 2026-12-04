@@ -3,4 +3,4 @@
 /data/sample-dataset
 src/invoice_iq/debug_tryout.py
 /outputs/cache/
-__pycache__
+__pycache__/
